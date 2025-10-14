@@ -19,8 +19,9 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "string.h"
-#include <stdio.h>
 #include <stdarg.h>
+#include "kalman_filter.h"
+
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
@@ -53,6 +54,8 @@ ADC_HandleTypeDef hadc1;
 
 ETH_HandleTypeDef heth;
 
+TIM_HandleTypeDef htim2;
+
 UART_HandleTypeDef huart3;
 
 PCD_HandleTypeDef hpcd_USB_OTG_FS;
@@ -68,8 +71,9 @@ static void MX_ETH_Init(void);
 static void MX_USART3_UART_Init(void);
 static void MX_USB_OTG_FS_PCD_Init(void);
 static void MX_ADC1_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
-
+KalmanFilter kf;
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -80,6 +84,7 @@ static void uart_println(const char *msg)
     size_t len = strlen(msg);
     HAL_UART_Transmit(&huart3, (uint8_t *)msg, (uint16_t)len, HAL_MAX_DELAY);
 }
+#if 0
 /* printf 편의: snprintf 사용 예 */
 static void uart_printf(const char *fmt, ...)
 {
@@ -94,6 +99,25 @@ static void uart_printf(const char *fmt, ...)
     }
     HAL_UART_Transmit(&huart3, (uint8_t *)buf, (uint16_t)strlen(buf), HAL_MAX_DELAY);
 }
+#else
+/* printf 편의: snprintf 사용 예 (float 지원 포함) */
+static void uart_printf(const char *fmt, ...)
+{
+    char buf[128];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+
+    if (n < 0) return;
+    if (n >= (int)sizeof(buf)) {         // 잘린 경우 끝에 개행 보장
+        buf[sizeof(buf)-2] = '\n';
+        buf[sizeof(buf)-1] = '\0';
+        n = (int)sizeof(buf);
+    }
+    HAL_UART_Transmit(&huart3, (uint8_t *)buf, (uint16_t)strlen(buf), HAL_MAX_DELAY);
+}
+#endif
 /* --- 폴링 모드 단발 변환 --- */
 HAL_StatusTypeDef ADC_ReadOnce(uint32_t *raw)
 {
@@ -166,7 +190,10 @@ int main(void)
   MX_USART3_UART_Init();
   MX_USB_OTG_FS_PCD_Init();
   MX_ADC1_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  KalmanFilter_Init(&kf, 0.01f, 0.1f, 0.0f);  // Q, R, 초기값
+
   uart_println("\r\n[BOOT] ADC Polling + UART ready.\r\n");
 
    /* 단발 측정 예시 */
@@ -188,6 +215,9 @@ int main(void)
             uint32_t mv = adc_raw_to_millivolt(raw_avg);
             uart_printf("[LOOP] raw_avg=%lu, mv=%lu\r\n",
                         (unsigned long)raw_avg, (unsigned long)mv);
+            float raw_data = mv;
+            float filtered = KalmanFilter_Update(&kf, raw_data);
+            uart_printf("측정값: %.2f, 필터링된 값: %.2f\r\n", raw_data, filtered);
         } else {
             uart_println("[LOOP] ADC read failed\r\n");
         }
@@ -339,6 +369,51 @@ static void MX_ETH_Init(void)
   /* USER CODE BEGIN ETH_Init 2 */
 
   /* USER CODE END ETH_Init 2 */
+
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 0;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 4294967295;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
 
 }
 
