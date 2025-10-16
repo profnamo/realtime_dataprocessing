@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "string.h"
+#include <stdio.h>
 #include <stdarg.h>
 #include "kalman_filter.h"
 
@@ -84,22 +85,7 @@ static void uart_println(const char *msg)
     size_t len = strlen(msg);
     HAL_UART_Transmit(&huart3, (uint8_t *)msg, (uint16_t)len, HAL_MAX_DELAY);
 }
-#if 0
-/* printf 편의: snprintf 사용 예 */
-static void uart_printf(const char *fmt, ...)
-{
-    char buf[128];
-    va_list ap; va_start(ap, fmt);
-    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    if (n < 0) return;
-    if (n >= (int)sizeof(buf)) {         // 잘린 경우 끝에 개행 보장
-        buf[sizeof(buf)-2] = '\n'; buf[sizeof(buf)-1] = '\0';
-        n = (int)sizeof(buf);
-    }
-    HAL_UART_Transmit(&huart3, (uint8_t *)buf, (uint16_t)strlen(buf), HAL_MAX_DELAY);
-}
-#else
+
 /* printf 편의: snprintf 사용 예 (float 지원 포함) */
 static void uart_printf(const char *fmt, ...)
 {
@@ -117,7 +103,7 @@ static void uart_printf(const char *fmt, ...)
     }
     HAL_UART_Transmit(&huart3, (uint8_t *)buf, (uint16_t)strlen(buf), HAL_MAX_DELAY);
 }
-#endif
+
 /* --- 폴링 모드 단발 변환 --- */
 HAL_StatusTypeDef ADC_ReadOnce(uint32_t *raw)
 {
